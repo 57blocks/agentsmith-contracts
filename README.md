@@ -113,8 +113,8 @@ Codes 7 and 8 are not in the deployed contracts listed above; see the [changelog
 ## Development
 
 Requirements: the Rust toolchain pinned in `rust-toolchain.toml` (installed by `rustup`
-automatically) and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 30.1.0.
-soroban-sdk 30 refuses to build a contract with a CLI older than 30.
+automatically) and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 30 or later,
+which soroban-sdk 30 requires to build a contract. Use exactly 30.1.0 to reproduce a build.
 
 ```sh
 cargo test --workspace
@@ -125,7 +125,8 @@ stellar contract build --package upto-settlement-kernel
 
 The build writes `target/wasm32v1-none/release/upto_settlement_kernel.wasm`. The checked-in
 `Cargo.lock` and toolchain pin keep builds reproducible with the same CLI version: the CLI writes
-its version into the WASM, so another version gives a different hash.
+its version into the WASM, so another version gives a different hash. This build is not the deployed
+WASM; to compare with that, see [Verify a deployment](#verify-a-deployment).
 
 ### Verify a deployment
 
