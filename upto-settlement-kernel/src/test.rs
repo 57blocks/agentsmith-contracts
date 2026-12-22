@@ -837,3 +837,64 @@ fn settles_with_the_longest_deadline_the_token_accepts() {
     assert_eq!(f.token().balance(&f.pay_to), 40_000);
     assert_eq!(f.token().allowance(&f.payer, &f.kernel), 60_000);
 }
+
+#[test]
+fn settles_the_full_maximum() {
+    let f = fixture();
+
+    f.client().settle(&f.terms(), &100_000);
+
+    assert_eq!(f.token().balance(&f.payer), 100_000);
+    assert_eq!(f.token().balance(&f.pay_to), 100_000);
+    assert_eq!(f.token().allowance(&f.payer, &f.kernel), 0);
+}
+
+#[test]
+fn settles_on_the_valid_after_ledger() {
+    let f = fixture();
+    f.env.ledger().set_sequence_number(100);
+    let terms = SettlementTerms {
+        valid_after_ledger: 100,
+        deadline_ledger: 200,
+        ..f.terms()
+    };
+
+    f.client().settle(&terms, &40_000);
+
+    assert_eq!(f.token().balance(&f.pay_to), 40_000);
+}
+
+#[test]
+fn settles_on_the_deadline_ledger() {
+    let f = fixture();
+    f.env.ledger().set_sequence_number(200);
+    let terms = SettlementTerms {
+        valid_after_ledger: 100,
+        deadline_ledger: 200,
+        ..f.terms()
+    };
+
+    f.client().settle(&terms, &40_000);
+
+    assert_eq!(f.token().balance(&f.pay_to), 40_000);
+}
+
+#[test]
+fn settle_rejects_a_missing_payer_authorization() {
+    let f = fixture();
+    let terms = f.terms();
+
+    f.env.mock_auths(&[MockAuth {
+        address: &f.facilitator,
+        invoke: &MockAuthInvoke {
+            contract: &f.kernel,
+            fn_name: "settle",
+            args: (terms.clone(), 40_000_i128).into_val(&f.env),
+            sub_invokes: &[],
+        },
+    }]);
+
+    assert!(f.client().try_settle(&terms, &40_000).is_err());
+    f.assert_no_settlement();
+    assert_eq!(f.token().allowance(&f.payer, &f.kernel), 0);
+}
