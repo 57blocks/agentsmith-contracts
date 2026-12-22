@@ -53,7 +53,7 @@ pub struct UptoSettlementKernel;
 
 /// Rejects terms or amounts that must never settle, before any authorization
 /// or token call is made.
-fn validate_settlement(env: &Env, terms: &SettlementTerms, actual_amount: i128) {
+fn validate_settlement(env: &Env, kernel: &Address, terms: &SettlementTerms, actual_amount: i128) {
     if terms.max_amount <= 0 {
         panic_with_error!(env, Error::InvalidMaximum);
     }
@@ -66,20 +66,22 @@ fn validate_settlement(env: &Env, terms: &SettlementTerms, actual_amount: i128) 
     if terms.valid_after_ledger > terms.deadline_ledger {
         panic_with_error!(env, Error::InvalidValidityWindow);
     }
-    if env.ledger().sequence() < terms.valid_after_ledger {
+    // The kernel has no way to move tokens out, so paying it locks them.
+    if terms.pay_to == *kernel {
+        panic_with_error!(env, Error::InvalidPayee);
+    }
+    let ledger = env.ledger();
+    let sequence = ledger.sequence();
+    if sequence < terms.valid_after_ledger {
         panic_with_error!(env, Error::NotYetValid);
     }
-    if env.ledger().sequence() > terms.deadline_ledger {
+    if sequence > terms.deadline_ledger {
         panic_with_error!(env, Error::Expired);
     }
     // The deadline is also the allowance expiry, which the token refuses past
     // this ledger; failing here names the cause instead of a token error.
-    if terms.deadline_ledger > env.ledger().max_live_until_ledger() {
+    if terms.deadline_ledger > ledger.max_live_until_ledger() {
         panic_with_error!(env, Error::DeadlineTooFar);
-    }
-    // The kernel has no way to move tokens out, so paying it locks them.
-    if terms.pay_to == env.current_contract_address() {
-        panic_with_error!(env, Error::InvalidPayee);
     }
 }
 
@@ -98,7 +100,8 @@ impl UptoSettlementKernel {
     /// Any failure (validation, auth, or token transfer) reverts the whole
     /// invocation, including the inline approval.
     pub fn settle(env: Env, terms: SettlementTerms, actual_amount: i128) {
-        validate_settlement(&env, &terms, actual_amount);
+        let kernel = env.current_contract_address();
+        validate_settlement(&env, &kernel, &terms, actual_amount);
 
         // The payer authorizes the terms but not the actual amount, which is
         // decided later by the facilitator. Hence explicit args here.
@@ -109,7 +112,6 @@ impl UptoSettlementKernel {
         // `(terms, actual_amount)`; plain `require_auth` binds exactly those.
         terms.facilitator.require_auth();
 
-        let kernel = env.current_contract_address();
         let token = TokenClient::new(&env, &terms.asset);
         // Grant the kernel an allowance of `max_amount` until the deadline.
         // This overwrites any existing allowance, so a pre-existing approval
