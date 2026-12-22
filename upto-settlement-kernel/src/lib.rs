@@ -9,7 +9,7 @@
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, panic_with_error,
-    token::Client as TokenClient, Address, Env, IntoVal,
+    token::Client as TokenClient, Address, BytesN, Env, IntoVal,
 };
 
 /// Terms the payer signs. The actual settled amount is not part of the terms;
@@ -32,6 +32,10 @@ pub struct SettlementTerms {
     /// Last ledger (inclusive) at which settlement is allowed; also used as
     /// the expiration ledger of the inline token approval.
     pub deadline_ledger: u32,
+    /// Identifies the payment, chosen by the payer's client and kept across its
+    /// retries. The kernel neither stores nor checks it: refusing a second
+    /// settlement of the same payment is the facilitator's job.
+    pub payment_id: BytesN<32>,
 }
 
 #[contracterror]

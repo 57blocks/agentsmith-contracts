@@ -4,10 +4,13 @@
 
 ### Unreleased
 
-Not deployed. `SettlementTerms` and the signature of `settle` are unchanged, so clients build the
-terms as before. A new deployment gets a new contract ID, which the payer's authorization covers, so
-signatures made for `two-boundary-v2` cannot be used with it.
+Not deployed. **The ABI changes:** `SettlementTerms` has a new required field, so clients written
+for `two-boundary-v2` cannot call this version, and signatures made for one cannot be used with the
+other.
 
+- `SettlementTerms` has a new field `payment_id` (`BytesN<32>`), chosen by the buyer's client and
+  covered by the payer's signature. It lets a facilitator recognise two authorizations for the same
+  payment. The kernel does not store it or check that it is used once.
 - `settle` refuses a `deadline_ledger` past the longest allowance expiry the network accepts
   (`DeadlineTooFar`, 7) instead of failing inside the token's `approve`.
 - `settle` refuses the kernel's own address as `pay_to` (`InvalidPayee`, 8), which would lock the

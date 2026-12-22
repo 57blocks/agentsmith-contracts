@@ -36,6 +36,10 @@ Deployment details, verification evidence and deprecated contract IDs are in
 
 ## Interface
 
+This section describes the current source. The deployed contracts listed above are older: their
+`SettlementTerms` has no `payment_id`, and they do not have error codes 7 and 8. See the
+[changelog](CHANGELOG.md).
+
 ### `settle(terms: SettlementTerms, actual_amount: i128)`
 
 Validates the terms, checks both authorizations, then:
@@ -49,15 +53,16 @@ yet.
 
 ### `SettlementTerms`
 
-| Field                | Type      | Meaning                                                                      |
-| -------------------- | --------- | ---------------------------------------------------------------------------- |
-| `payer`              | `Address` | The buyer whose tokens are spent.                                            |
-| `asset`              | `Address` | The SEP-41 token contract.                                                   |
-| `pay_to`             | `Address` | The recipient.                                                               |
-| `facilitator`        | `Address` | The only address that may choose the actual amount.                          |
-| `max_amount`         | `i128`    | The most that can be settled, in the token's atomic units. Must be positive. |
-| `valid_after_ledger` | `u32`     | Settlement is refused before this ledger.                                    |
-| `deadline_ledger`    | `u32`     | Settlement is refused after this ledger; the approval also expires here.     |
+| Field                | Type         | Meaning                                                                          |
+| -------------------- | ------------ | -------------------------------------------------------------------------------- |
+| `payer`              | `Address`    | The buyer whose tokens are spent.                                                |
+| `asset`              | `Address`    | The SEP-41 token contract.                                                       |
+| `pay_to`             | `Address`    | The recipient.                                                                   |
+| `facilitator`        | `Address`    | The only address that may choose the actual amount.                              |
+| `max_amount`         | `i128`       | The most that can be settled, in the token's atomic units. Must be positive.     |
+| `valid_after_ledger` | `u32`        | Settlement is refused before this ledger.                                        |
+| `deadline_ledger`    | `u32`        | Settlement is refused after this ledger; the approval also expires here.         |
+| `payment_id`         | `BytesN<32>` | Identifies the payment. Chosen by the buyer's client; not checked by the kernel. |
 
 ### Authorization
 
@@ -87,12 +92,13 @@ not replace it.
 
 A missing or wrong authorization fails with the host's authorization error.
 
-Codes 7 and 8 are not in the deployed contracts listed above; see the [changelog](CHANGELOG.md).
-
 ## Notes
 
 - `max_amount` caps one authorization, not all authorizations with the same terms. Separately
   signed authorizations can each settle up to that maximum.
+- The kernel does not enforce that a `payment_id` is used once. A buyer's client must pick 32 random
+  bytes for each payment and keep them when it signs that payment again. A facilitator must refuse a
+  second settlement with the same `payer`, `pay_to` and `payment_id`.
 - `settle` overwrites any allowance the buyer already granted the kernel, because SEP-41 `approve`
   sets rather than adds.
 - Remaining allowance is not cleared after settlement; it expires at `deadline_ledger`.

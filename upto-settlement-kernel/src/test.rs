@@ -1,5 +1,9 @@
 extern crate std;
 
+mod signed;
+
+use signed::signed_fixture;
+
 use super::{Error, SettlementTerms, UptoSettlementKernel, UptoSettlementKernelClient};
 use soroban_sdk::{
     symbol_short,
@@ -8,8 +12,12 @@ use soroban_sdk::{
         MockAuthInvoke,
     },
     token::{Client as TokenClient, StellarAssetClient},
-    Address, Env, Error as HostError, IntoVal, Symbol,
+    vec, Address, BytesN, Env, Error as HostError, IntoVal, Map, Symbol, Val,
 };
+
+fn payment_id(env: &Env) -> BytesN<32> {
+    BytesN::from_array(env, &[0xA1; 32])
+}
 
 #[test]
 fn settles_actual_amount_when_allowance_already_exists() {
@@ -40,6 +48,7 @@ fn settles_actual_amount_when_allowance_already_exists() {
             max_amount: 100_000,
             valid_after_ledger: 0,
             deadline_ledger: 1_000,
+            payment_id: payment_id(&env),
         },
         &40_000,
     );
@@ -78,6 +87,7 @@ fn rejects_an_actual_amount_above_the_buyer_maximum() {
             max_amount: 100_000,
             valid_after_ledger: 0,
             deadline_ledger: 1_000,
+            payment_id: payment_id(&env),
         },
         &100_001,
     );
@@ -113,6 +123,7 @@ fn rejects_a_non_positive_buyer_maximum() {
             max_amount: 0,
             valid_after_ledger: 0,
             deadline_ledger: 1_000,
+            payment_id: payment_id(&env),
         },
         &1,
     );
@@ -146,6 +157,7 @@ fn rejects_a_non_positive_actual_amount() {
             max_amount: 100_000,
             valid_after_ledger: 0,
             deadline_ledger: 1_000,
+            payment_id: payment_id(&env),
         },
         &0,
     );
@@ -180,6 +192,7 @@ fn rejects_settlement_after_the_deadline() {
             max_amount: 100_000,
             valid_after_ledger: 0,
             deadline_ledger: 98,
+            payment_id: payment_id(&env),
         },
         &40_000,
     );
@@ -212,6 +225,7 @@ fn rejects_settlement_before_the_valid_after_ledger() {
             max_amount: 100_000,
             valid_after_ledger: 100,
             deadline_ledger: 200,
+            payment_id: payment_id(&env),
         },
         &40_000,
     );
@@ -246,6 +260,7 @@ fn rejects_an_inverted_validity_window() {
             max_amount: 100_000,
             valid_after_ledger: 200,
             deadline_ledger: 100,
+            payment_id: payment_id(&env),
         },
         &40_000,
     );
@@ -283,6 +298,7 @@ fn atomically_approves_and_settles_when_no_allowance_exists() {
         max_amount: 100_000,
         valid_after_ledger: 0,
         deadline_ledger: 1_000,
+        payment_id: payment_id(&env),
     };
 
     kernel.settle(&terms, &40_000);
@@ -316,6 +332,7 @@ fn settlement_binds_buyer_maximum_and_facilitator_actual_amount() {
         max_amount: 100_000,
         valid_after_ledger: 0,
         deadline_ledger: 1_000,
+        payment_id: payment_id(&env),
     };
 
     kernel.settle(&terms, &40_000);
@@ -383,6 +400,7 @@ fn failed_transfer_rolls_back_the_inline_approval() {
             max_amount: 100_000,
             valid_after_ledger: 0,
             deadline_ledger: 1_000,
+            payment_id: payment_id(&env),
         },
         &40_000,
     );
@@ -401,7 +419,7 @@ fn failed_transfer_rolls_back_the_inline_approval() {
  * entries with `mock_auths`, putting the host into enforcing mode: anything the
  * Kernel asks for that is not in the installed set fails. */
 
-struct Fixture {
+pub struct Fixture {
     env: Env,
     payer: Address,
     pay_to: Address,
@@ -446,6 +464,7 @@ impl Fixture {
             max_amount: 100_000,
             valid_after_ledger: 0,
             deadline_ledger: 1_000,
+            payment_id: payment_id(&self.env),
         }
     }
 
@@ -916,4 +935,85 @@ fn rejects_the_kernel_itself_as_payee() {
         ))),
     );
     f.assert_no_settlement();
+}
+
+#[test]
+fn settle_rejects_a_payment_id_the_payer_did_not_sign() {
+    let f = fixture();
+    let signed = f.terms();
+    let relabelled = SettlementTerms {
+        payment_id: BytesN::from_array(&f.env, &[0xB2; 32]),
+        ..f.terms()
+    };
+    let approval = f.approval(&signed);
+
+    f.env.mock_auths(&[
+        MockAuth {
+            address: &f.payer,
+            invoke: &MockAuthInvoke {
+                contract: &f.kernel,
+                fn_name: "settle",
+                args: (signed,).into_val(&f.env),
+                sub_invokes: core::slice::from_ref(&approval),
+            },
+        },
+        MockAuth {
+            address: &f.facilitator,
+            invoke: &MockAuthInvoke {
+                contract: &f.kernel,
+                fn_name: "settle",
+                args: (relabelled.clone(), 40_000_i128).into_val(&f.env),
+                sub_invokes: &[],
+            },
+        },
+    ]);
+
+    assert!(f.client().try_settle(&relabelled, &40_000).is_err());
+    f.assert_no_settlement();
+}
+
+#[test]
+fn settle_rejects_terms_without_a_payment_id() {
+    let f = fixture();
+    let settle = |terms: Map<Symbol, Val>| {
+        f.env.try_invoke_contract::<(), HostError>(
+            &f.kernel,
+            &symbol_short!("settle"),
+            vec![&f.env, terms.into_val(&f.env), 40_000_i128.into_val(&f.env)],
+        )
+    };
+    let terms: Val = f.terms().into_val(&f.env);
+    let complete: Map<Symbol, Val> = terms.into_val(&f.env);
+    let mut old = complete.clone();
+    old.remove(Symbol::new(&f.env, "payment_id")).unwrap();
+
+    assert!(settle(old).is_err());
+    f.assert_no_settlement();
+
+    // The same call with the field present settles, so its absence is the cause.
+    assert_eq!(settle(complete), Ok(Ok(())));
+}
+
+/* Characterization test, not an endorsement. The kernel is stateless, so it
+ * settles every authorization the payer signs, even two for one payment. The
+ * facilitator must refuse the second by `payment_id`. */
+#[test]
+fn two_payer_signatures_for_one_payment_both_settle() {
+    let f = signed_fixture();
+    let terms = f.terms();
+
+    f.sign_settlement(&terms, 40_000, 1);
+    f.client().settle(&terms, &40_000);
+    assert_eq!(f.token().balance(&f.pay_to), 40_000);
+
+    // The first payer signature is refused, even with a new one from the
+    // facilitator: the host consumed its nonce.
+    f.sign_settlement(&terms, 40_000, 1);
+    assert!(f.client().try_settle(&terms, &40_000).is_err());
+    assert_eq!(f.token().balance(&f.pay_to), 40_000);
+
+    f.sign_settlement(&terms, 40_000, 2);
+    f.client().settle(&terms, &40_000);
+    assert_eq!(f.token().balance(&f.pay_to), 80_000);
+    assert_eq!(f.token().balance(&f.payer), 120_000);
 }
