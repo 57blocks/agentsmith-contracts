@@ -1,7 +1,11 @@
 extern crate std;
 
+mod plain_token;
+mod properties;
 mod signed;
 
+use ed25519_dalek::SigningKey;
+use plain_token::PlainToken;
 use signed::signed_fixture;
 
 use super::{Error, Settled, SettlementTerms, UptoSettlementKernel, UptoSettlementKernelClient};
@@ -434,7 +438,10 @@ pub struct Fixture {
 /// exercise the authorization model call `mock_auths` afterwards, which
 /// replaces the mock with an enforcing entry set.
 fn fixture() -> Fixture {
-    let env = Env::default();
+    fixture_in(Env::default())
+}
+
+fn fixture_in(env: Env) -> Fixture {
     env.mock_all_auths();
 
     let admin = Address::generate(&env);
@@ -1038,4 +1045,86 @@ fn settlement_emits_one_settled_event_with_the_amounts() {
         f.env.events().all().filter_by_contract(&f.kernel).events(),
         [expected.to_xdr(&f.env, &f.kernel)],
     );
+}
+
+#[test]
+fn a_contract_account_pays_with_its_own_signature() {
+    let f = signed_fixture();
+    let terms = f.terms();
+
+    f.sign_settlement(&terms, 40_000, 1);
+    f.client().settle(&terms, &40_000);
+
+    assert_eq!(f.token().balance(&f.payer), 160_000);
+    assert_eq!(f.token().balance(&f.pay_to), 40_000);
+    assert_eq!(f.token().balance(&f.kernel), 0);
+}
+
+#[test]
+fn settle_rejects_a_signature_the_contract_account_does_not_accept() {
+    let f = signed_fixture();
+    let terms = f.terms();
+
+    let stranger = SigningKey::from_bytes(&[9; 32]);
+    f.sign_settlement_with(&stranger, &terms, 40_000, 1);
+
+    assert!(f.client().try_settle(&terms, &40_000).is_err());
+    f.assert_no_settlement();
+}
+
+/// `fixture()` paying with a SEP-41 token that is not a Stellar asset contract.
+fn plain_token_fixture() -> Fixture {
+    let mut f = fixture();
+    f.asset = f.env.register(PlainToken, ());
+    StellarAssetClient::new(&f.env, &f.asset).mint(&f.payer, &200_000);
+    f
+}
+
+#[test]
+fn settles_a_token_that_is_not_a_stellar_asset_contract() {
+    let f = plain_token_fixture();
+    let terms = f.terms();
+    let approval = f.approval(&terms);
+
+    f.env.mock_auths(&[
+        MockAuth {
+            address: &f.payer,
+            invoke: &MockAuthInvoke {
+                contract: &f.kernel,
+                fn_name: "settle",
+                args: (terms.clone(),).into_val(&f.env),
+                sub_invokes: core::slice::from_ref(&approval),
+            },
+        },
+        MockAuth {
+            address: &f.facilitator,
+            invoke: &MockAuthInvoke {
+                contract: &f.kernel,
+                fn_name: "settle",
+                args: (terms.clone(), 40_000_i128).into_val(&f.env),
+                sub_invokes: &[],
+            },
+        },
+    ]);
+
+    f.client().settle(&terms, &40_000);
+
+    assert_eq!(f.token().balance(&f.payer), 160_000);
+    assert_eq!(f.token().balance(&f.pay_to), 40_000);
+    assert_eq!(f.token().balance(&f.kernel), 0);
+    assert_eq!(f.token().allowance(&f.payer, &f.kernel), 60_000);
+}
+
+#[test]
+fn a_failed_transfer_of_another_token_rolls_back_the_approval() {
+    let f = plain_token_fixture();
+    let terms = SettlementTerms {
+        max_amount: 300_000,
+        ..f.terms()
+    };
+
+    assert!(f.client().try_settle(&terms, &250_000).is_err());
+
+    f.assert_no_settlement();
+    assert_eq!(f.token().allowance(&f.payer, &f.kernel), 0);
 }
