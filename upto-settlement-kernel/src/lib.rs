@@ -44,6 +44,7 @@ pub enum Error {
     Expired = 4,
     NotYetValid = 5,
     InvalidValidityWindow = 6,
+    DeadlineTooFar = 7,
 }
 
 #[contract]
@@ -69,6 +70,11 @@ fn validate_settlement(env: &Env, terms: &SettlementTerms, actual_amount: i128) 
     }
     if env.ledger().sequence() > terms.deadline_ledger {
         panic_with_error!(env, Error::Expired);
+    }
+    // The deadline is also the allowance expiry, which the token refuses past
+    // this ledger; failing here names the cause instead of a token error.
+    if terms.deadline_ledger > env.ledger().max_live_until_ledger() {
+        panic_with_error!(env, Error::DeadlineTooFar);
     }
 }
 

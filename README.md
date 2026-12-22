@@ -74,16 +74,19 @@ not replace it.
 
 ### Errors
 
-| Code | Name                    | When                                               |
-| ---- | ----------------------- | -------------------------------------------------- |
-| 1    | `InvalidMaximum`        | `max_amount` is zero or negative.                  |
-| 2    | `InvalidActualAmount`   | `actual_amount` is zero or negative.               |
-| 3    | `ExceedsMaximum`        | `actual_amount` is greater than `max_amount`.      |
-| 4    | `Expired`               | The current ledger is after `deadline_ledger`.     |
-| 5    | `NotYetValid`           | The current ledger is before `valid_after_ledger`. |
-| 6    | `InvalidValidityWindow` | `valid_after_ledger` is after `deadline_ledger`.   |
+| Code | Name                    | When                                                                                  |
+| ---- | ----------------------- | ------------------------------------------------------------------------------------- |
+| 1    | `InvalidMaximum`        | `max_amount` is zero or negative.                                                     |
+| 2    | `InvalidActualAmount`   | `actual_amount` is zero or negative.                                                  |
+| 3    | `ExceedsMaximum`        | `actual_amount` is greater than `max_amount`.                                         |
+| 4    | `Expired`               | The current ledger is after `deadline_ledger`.                                        |
+| 5    | `NotYetValid`           | The current ledger is before `valid_after_ledger`.                                    |
+| 6    | `InvalidValidityWindow` | `valid_after_ledger` is after `deadline_ledger`.                                      |
+| 7    | `DeadlineTooFar`        | `deadline_ledger` is later than the longest allowance expiry the network accepts now. |
 
 A missing or wrong authorization fails with the host's authorization error.
+
+Code 7 is not in the deployed contracts listed above; see the [changelog](CHANGELOG.md).
 
 ## Notes
 

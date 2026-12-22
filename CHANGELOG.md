@@ -2,6 +2,15 @@
 
 ## upto-settlement-kernel
 
+### Unreleased
+
+Not deployed. `SettlementTerms` and the signature of `settle` are unchanged, so clients build the
+terms as before. A new deployment gets a new contract ID, which the payer's authorization covers, so
+signatures made for `two-boundary-v2` cannot be used with it.
+
+- `settle` refuses a `deadline_ledger` past the longest allowance expiry the network accepts
+  (`DeadlineTooFar`, 7) instead of failing inside the token's `approve`.
+
 ### two-boundary-v2 — current
 
 Deployed on testnet (`CBB7WCIQ…XRE3`) and pubnet (`CCV4RALF…ODNI`) from source commit

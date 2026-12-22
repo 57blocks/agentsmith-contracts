@@ -803,3 +803,37 @@ fn settlement_overwrites_a_larger_pre_existing_allowance() {
     f.env.ledger().set_sequence_number(1_001);
     assert_eq!(f.token().allowance(&f.payer, &f.kernel), 0);
 }
+
+#[test]
+fn rejects_a_deadline_past_the_longest_allowance_the_token_accepts() {
+    let f = fixture();
+    let terms = SettlementTerms {
+        deadline_ledger: f.env.ledger().max_live_until_ledger() + 1,
+        ..f.terms()
+    };
+
+    let result = f.client().try_settle(&terms, &40_000);
+
+    assert_eq!(
+        result,
+        Err(Ok(HostError::from_contract_error(
+            Error::DeadlineTooFar as u32,
+        ))),
+    );
+    f.assert_no_settlement();
+}
+
+#[test]
+fn settles_with_the_longest_deadline_the_token_accepts() {
+    let f = fixture();
+    let deadline = f.env.ledger().max_live_until_ledger();
+    let terms = SettlementTerms {
+        deadline_ledger: deadline,
+        ..f.terms()
+    };
+
+    f.client().settle(&terms, &40_000);
+
+    assert_eq!(f.token().balance(&f.pay_to), 40_000);
+    assert_eq!(f.token().allowance(&f.payer, &f.kernel), 60_000);
+}
