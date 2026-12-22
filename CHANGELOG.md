@@ -11,6 +11,8 @@ other.
 - `SettlementTerms` has a new field `payment_id` (`BytesN<32>`), chosen by the buyer's client and
   covered by the payer's signature. It lets a facilitator recognise two authorizations for the same
   payment. The kernel does not store it or check that it is used once.
+- A successful `settle` emits a `Settled` event with the payer, facilitator, `payment_id`, asset,
+  recipient, actual amount and maximum.
 - `settle` refuses a `deadline_ledger` past the longest allowance expiry the network accepts
   (`DeadlineTooFar`, 7) instead of failing inside the token's `approve`.
 - `settle` refuses the kernel's own address as `pay_to` (`InvalidPayee`, 8), which would lock the

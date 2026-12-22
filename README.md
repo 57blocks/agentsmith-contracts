@@ -37,8 +37,8 @@ Deployment details, verification evidence and deprecated contract IDs are in
 ## Interface
 
 This section describes the current source. The deployed contracts listed above are older: their
-`SettlementTerms` has no `payment_id`, and they do not have error codes 7 and 8. See the
-[changelog](CHANGELOG.md).
+`SettlementTerms` has no `payment_id`, they emit no `Settled` event, and they do not have error
+codes 7 and 8. See the [changelog](CHANGELOG.md).
 
 ### `settle(terms: SettlementTerms, actual_amount: i128)`
 
@@ -47,9 +47,21 @@ Validates the terms, checks both authorizations, then:
 1. calls `approve(payer, kernel, max_amount, deadline_ledger)` on `asset`;
 2. calls `transfer_from(kernel, payer, pay_to, actual_amount)` on `asset`.
 
-If anything fails, the whole invocation reverts, including the approval. Nothing is returned;
-the token emits its usual `approve` and `transfer` events. The kernel defines no events of its own
-yet.
+If anything fails, the whole invocation reverts, including the approval. Nothing is returned.
+The token emits its usual `approve` and `transfer` events, and the kernel emits one `Settled`
+event.
+
+### `Settled` event
+
+| Part   | Fields                                                  |
+| ------ | ------------------------------------------------------- |
+| Topics | `"settled"`, `payer`, `facilitator`, `payment_id`       |
+| Data   | map of `asset`, `pay_to`, `actual_amount`, `max_amount` |
+
+A `Settled` event alone does not prove that a payment was received. The kernel trusts `asset`, so a
+token contract that moves nothing still produces the event. Before you count it as a payment, check
+that the event comes from a kernel contract ID you trust, and that `facilitator` and `asset` are the
+ones you expect.
 
 ### `SettlementTerms`
 

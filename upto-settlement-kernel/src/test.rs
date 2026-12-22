@@ -4,11 +4,12 @@ mod signed;
 
 use signed::signed_fixture;
 
-use super::{Error, SettlementTerms, UptoSettlementKernel, UptoSettlementKernelClient};
+use super::{Error, Settled, SettlementTerms, UptoSettlementKernel, UptoSettlementKernelClient};
 use soroban_sdk::{
+    events::Event as _,
     symbol_short,
     testutils::{
-        Address as _, AuthorizedFunction, AuthorizedInvocation, Ledger as _, MockAuth,
+        Address as _, AuthorizedFunction, AuthorizedInvocation, Events as _, Ledger as _, MockAuth,
         MockAuthInvoke,
     },
     token::{Client as TokenClient, StellarAssetClient},
@@ -1016,4 +1017,25 @@ fn two_payer_signatures_for_one_payment_both_settle() {
     f.client().settle(&terms, &40_000);
     assert_eq!(f.token().balance(&f.pay_to), 80_000);
     assert_eq!(f.token().balance(&f.payer), 120_000);
+}
+
+#[test]
+fn settlement_emits_one_settled_event_with_the_amounts() {
+    let f = fixture();
+
+    f.client().settle(&f.terms(), &40_000);
+
+    let expected = Settled {
+        payer: f.payer.clone(),
+        facilitator: f.facilitator.clone(),
+        payment_id: payment_id(&f.env),
+        asset: f.asset.clone(),
+        pay_to: f.pay_to.clone(),
+        actual_amount: 40_000,
+        max_amount: 100_000,
+    };
+    assert_eq!(
+        f.env.events().all().filter_by_contract(&f.kernel).events(),
+        [expected.to_xdr(&f.env, &f.kernel)],
+    );
 }
