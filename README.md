@@ -176,6 +176,12 @@ shasum -a 256 deployed-testnet.wasm
 [RPC providers](https://developers.stellar.org/docs/data/apis/rpc/providers) list. Every command
 should print `ba832b45c0ac604f3aabca40203099556235da24c45e76fdb3bb56dc239de916`.
 
+### Record a deployment
+
+After a deployment, update `deployments/<network>.json` in the same pull request that announces the
+new contract ID. Record the contract ID, WASM hash, source commit, deployer, and the hash and ledger
+of both the install and the deploy transaction. Move the previous deployment to `history`.
+
 ## Security
 
 Not audited. See [SECURITY.md](SECURITY.md) to report a vulnerability.

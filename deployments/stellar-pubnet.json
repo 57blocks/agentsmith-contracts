@@ -8,8 +8,15 @@
     "contractId": "CCV4RALFBEE2QLKPK6H5ZX24CYMKIFN3723J5J4TMDEFWAFLELGYODNI",
     "wasmHash": "ba832b45c0ac604f3aabca40203099556235da24c45e76fdb3bb56dc239de916",
     "sourceCommit": "dccd19cd5e96b8710127101b7fadc5eb134e33d3",
-    "installTransaction": null,
-    "deployTransaction": null,
+    "installTransaction": "e7813d93c2a5d837d38ba793599dce9e64505d8298d1bab08a26e0e29f3dac1f",
+    "deployTransaction": "a9a65ef1c41c6be34cf49694606ddf56464da069755015561c2a605a0f1f00e0",
+    "deployedAt": "2026-10-20T05:55:08Z",
+    "deployer": "GBHZ6UQZG2VGVGL4DGEX3B5KTRZ3CDLE27TOWOY5WQUZK2GQMUGUEQVN",
+    "protocolVersion": 29,
+    "installLedger": 65037894,
+    "deployLedger": 65037985,
+    "installFeeChargedStroops": "43607070",
+    "deployFeeChargedStroops": "182696",
     "build": {
       "rust": "1.94.1",
       "sorobanSdk": "25.3.0",
@@ -24,7 +31,7 @@
       "onChainFunctions": ["settle"]
     },
     "notes": [
-      "The install and deploy transactions were not recorded when the contract was deployed."
+      "The install and deploy transactions were not recorded at deployment. They were found on chain on 2026-12-22: the installed WASM has the hash above, and the deploy transaction creates the contract ID above from it."
     ]
   },
   "history": []
