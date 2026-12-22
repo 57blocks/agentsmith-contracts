@@ -10,6 +10,7 @@ signatures made for `two-boundary-v2` cannot be used with it.
 
 - `settle` refuses a `deadline_ledger` past the longest allowance expiry the network accepts
   (`DeadlineTooFar`, 7) instead of failing inside the token's `approve`.
+- The README states the facilitator's duty to check `asset` and `pay_to` before signing.
 
 ### two-boundary-v2 — current
 

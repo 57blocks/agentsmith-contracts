@@ -97,6 +97,9 @@ Code 7 is not in the deployed contracts listed above; see the [changelog](CHANGE
 - Remaining allowance is not cleared after settlement; it expires at `deadline_ledger`.
 - Zero-value settlements are rejected. A facilitator that closes a zero charge without an on-chain
   transaction must enforce single use itself.
+- The kernel trusts `asset`: any contract the payer named is called as a SEP-41 token. A
+  facilitator must check `asset` and `pay_to` against the payment requirements it accepted, and
+  `asset` against the tokens it supports, before it signs the actual amount.
 
 ## Repository layout
 
