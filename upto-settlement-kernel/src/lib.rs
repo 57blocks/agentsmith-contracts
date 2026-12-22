@@ -45,6 +45,7 @@ pub enum Error {
     NotYetValid = 5,
     InvalidValidityWindow = 6,
     DeadlineTooFar = 7,
+    InvalidPayee = 8,
 }
 
 #[contract]
@@ -75,6 +76,10 @@ fn validate_settlement(env: &Env, terms: &SettlementTerms, actual_amount: i128) 
     // this ledger; failing here names the cause instead of a token error.
     if terms.deadline_ledger > env.ledger().max_live_until_ledger() {
         panic_with_error!(env, Error::DeadlineTooFar);
+    }
+    // The kernel has no way to move tokens out, so paying it locks them.
+    if terms.pay_to == env.current_contract_address() {
+        panic_with_error!(env, Error::InvalidPayee);
     }
 }
 

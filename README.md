@@ -83,10 +83,11 @@ not replace it.
 | 5    | `NotYetValid`           | The current ledger is before `valid_after_ledger`.                                    |
 | 6    | `InvalidValidityWindow` | `valid_after_ledger` is after `deadline_ledger`.                                      |
 | 7    | `DeadlineTooFar`        | `deadline_ledger` is later than the longest allowance expiry the network accepts now. |
+| 8    | `InvalidPayee`          | `pay_to` is the kernel itself, which could never pay the tokens out.                  |
 
 A missing or wrong authorization fails with the host's authorization error.
 
-Code 7 is not in the deployed contracts listed above; see the [changelog](CHANGELOG.md).
+Codes 7 and 8 are not in the deployed contracts listed above; see the [changelog](CHANGELOG.md).
 
 ## Notes
 

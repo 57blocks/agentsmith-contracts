@@ -898,3 +898,22 @@ fn settle_rejects_a_missing_payer_authorization() {
     f.assert_no_settlement();
     assert_eq!(f.token().allowance(&f.payer, &f.kernel), 0);
 }
+
+#[test]
+fn rejects_the_kernel_itself_as_payee() {
+    let f = fixture();
+    let terms = SettlementTerms {
+        pay_to: f.kernel.clone(),
+        ..f.terms()
+    };
+
+    let result = f.client().try_settle(&terms, &40_000);
+
+    assert_eq!(
+        result,
+        Err(Ok(HostError::from_contract_error(
+            Error::InvalidPayee as u32,
+        ))),
+    );
+    f.assert_no_settlement();
+}
