@@ -13,6 +13,8 @@ signatures made for `two-boundary-v2` cannot be used with it.
 - `settle` refuses the kernel's own address as `pay_to` (`InvalidPayee`, 8), which would lock the
   tokens.
 - The README states the facilitator's duty to check `asset` and `pay_to` before signing.
+- Built with soroban-sdk 30.1.0 (was 25.3.0), which needs Stellar CLI 30 and targets protocol
+  30. The README pins CLI 30.1.0 and gives a command that reproduces the deployed WASM.
 
 ### two-boundary-v2 — current
 
