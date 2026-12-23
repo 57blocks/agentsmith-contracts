@@ -36,6 +36,10 @@ Deployment details, verification evidence and deprecated contract IDs are in
 
 ## Interface
 
+This section describes the current source. The deployed contracts listed above are older: their
+`SettlementTerms` has no `payment_id`, they emit no `Settled` event, and they do not have error
+codes 7 and 8. See the [changelog](CHANGELOG.md).
+
 ### `settle(terms: SettlementTerms, actual_amount: i128)`
 
 Validates the terms, checks both authorizations, then:
@@ -43,21 +47,34 @@ Validates the terms, checks both authorizations, then:
 1. calls `approve(payer, kernel, max_amount, deadline_ledger)` on `asset`;
 2. calls `transfer_from(kernel, payer, pay_to, actual_amount)` on `asset`.
 
-If anything fails, the whole invocation reverts, including the approval. Nothing is returned;
-the token emits its usual `approve` and `transfer` events. The kernel defines no events of its own
-yet.
+If anything fails, the whole invocation reverts, including the approval. Nothing is returned.
+The token emits its usual `approve` and `transfer` events, and the kernel emits one `Settled`
+event.
+
+### `Settled` event
+
+| Part   | Fields                                                  |
+| ------ | ------------------------------------------------------- |
+| Topics | `"settled"`, `payer`, `facilitator`, `payment_id`       |
+| Data   | map of `asset`, `pay_to`, `actual_amount`, `max_amount` |
+
+A `Settled` event alone does not prove that a payment was received. The kernel trusts `asset`, so a
+token contract that moves nothing still produces the event. Before you count it as a payment, check
+that the event comes from a kernel contract ID you trust, and that `facilitator` and `asset` are the
+ones you expect.
 
 ### `SettlementTerms`
 
-| Field                | Type      | Meaning                                                                      |
-| -------------------- | --------- | ---------------------------------------------------------------------------- |
-| `payer`              | `Address` | The buyer whose tokens are spent.                                            |
-| `asset`              | `Address` | The SEP-41 token contract.                                                   |
-| `pay_to`             | `Address` | The recipient.                                                               |
-| `facilitator`        | `Address` | The only address that may choose the actual amount.                          |
-| `max_amount`         | `i128`    | The most that can be settled, in the token's atomic units. Must be positive. |
-| `valid_after_ledger` | `u32`     | Settlement is refused before this ledger.                                    |
-| `deadline_ledger`    | `u32`     | Settlement is refused after this ledger; the approval also expires here.     |
+| Field                | Type         | Meaning                                                                          |
+| -------------------- | ------------ | -------------------------------------------------------------------------------- |
+| `payer`              | `Address`    | The buyer whose tokens are spent.                                                |
+| `asset`              | `Address`    | The SEP-41 token contract.                                                       |
+| `pay_to`             | `Address`    | The recipient.                                                                   |
+| `facilitator`        | `Address`    | The only address that may choose the actual amount.                              |
+| `max_amount`         | `i128`       | The most that can be settled, in the token's atomic units. Must be positive.     |
+| `valid_after_ledger` | `u32`        | Settlement is refused before this ledger.                                        |
+| `deadline_ledger`    | `u32`        | Settlement is refused after this ledger; the approval also expires here.         |
+| `payment_id`         | `BytesN<32>` | Identifies the payment. Chosen by the buyer's client; not checked by the kernel. |
 
 ### Authorization
 
@@ -87,12 +104,13 @@ not replace it.
 
 A missing or wrong authorization fails with the host's authorization error.
 
-Codes 7 and 8 are not in the deployed contracts listed above; see the [changelog](CHANGELOG.md).
-
 ## Notes
 
 - `max_amount` caps one authorization, not all authorizations with the same terms. Separately
   signed authorizations can each settle up to that maximum.
+- The kernel does not enforce that a `payment_id` is used once. A buyer's client must pick 32 random
+  bytes for each payment and keep them when it signs that payment again. A facilitator must refuse a
+  second settlement with the same `payer`, `pay_to` and `payment_id`.
 - `settle` overwrites any allowance the buyer already granted the kernel, because SEP-41 `approve`
   sets rather than adds.
 - Remaining allowance is not cleared after settlement; it expires at `deadline_ledger`.
@@ -121,6 +139,13 @@ cargo test --workspace
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 stellar contract build --package upto-settlement-kernel
+```
+
+To measure the kernel's test coverage, install
+[`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov) and run:
+
+```sh
+cargo llvm-cov --package upto-settlement-kernel
 ```
 
 The build writes `target/wasm32v1-none/release/upto_settlement_kernel.wasm`. The checked-in
@@ -157,6 +182,12 @@ shasum -a 256 deployed-testnet.wasm
 `MAINNET_RPC_URL` is any Stellar mainnet RPC endpoint; see the
 [RPC providers](https://developers.stellar.org/docs/data/apis/rpc/providers) list. Every command
 should print `ba832b45c0ac604f3aabca40203099556235da24c45e76fdb3bb56dc239de916`.
+
+### Record a deployment
+
+After a deployment, update `deployments/<network>.json` in the same pull request that announces the
+new contract ID. Record the contract ID, WASM hash, source commit, deployer, and the hash and ledger
+of both the install and the deploy transaction. Move the previous deployment to `history`.
 
 ## Security
 

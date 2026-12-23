@@ -8,8 +8,8 @@
 //! pulls the actual amount to the payee in the same invocation.
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, panic_with_error,
-    token::Client as TokenClient, Address, Env, IntoVal,
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error,
+    token::Client as TokenClient, Address, BytesN, Env, IntoVal,
 };
 
 /// Terms the payer signs. The actual settled amount is not part of the terms;
@@ -32,6 +32,10 @@ pub struct SettlementTerms {
     /// Last ledger (inclusive) at which settlement is allowed; also used as
     /// the expiration ledger of the inline token approval.
     pub deadline_ledger: u32,
+    /// Identifies the payment, chosen by the payer's client and kept across its
+    /// retries. The kernel neither stores nor checks it: refusing a second
+    /// settlement of the same payment is the facilitator's job.
+    pub payment_id: BytesN<32>,
 }
 
 #[contracterror]
@@ -46,6 +50,23 @@ pub enum Error {
     InvalidValidityWindow = 6,
     DeadlineTooFar = 7,
     InvalidPayee = 8,
+}
+
+/// Emitted once per successful settlement, so off-chain reconciliation can tie
+/// the token transfer to the payment, the facilitator and the signed maximum.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Settled {
+    #[topic]
+    pub payer: Address,
+    #[topic]
+    pub facilitator: Address,
+    #[topic]
+    pub payment_id: BytesN<32>,
+    pub asset: Address,
+    pub pay_to: Address,
+    pub actual_amount: i128,
+    pub max_amount: i128,
 }
 
 #[contract]
@@ -124,6 +145,17 @@ impl UptoSettlementKernel {
         );
         // Pull only the actual amount; the facilitator's signature binds it.
         token.transfer_from(&kernel, &terms.payer, &terms.pay_to, &actual_amount);
+
+        Settled {
+            payer: terms.payer,
+            facilitator: terms.facilitator,
+            payment_id: terms.payment_id,
+            asset: terms.asset,
+            pay_to: terms.pay_to,
+            actual_amount,
+            max_amount: terms.max_amount,
+        }
+        .publish(&env);
     }
 }
 
