@@ -141,6 +141,13 @@ cargo clippy --workspace --all-targets -- -D warnings
 stellar contract build --package upto-settlement-kernel
 ```
 
+To measure the kernel's test coverage, install
+[`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov) and run:
+
+```sh
+cargo llvm-cov --package upto-settlement-kernel
+```
+
 The build writes `target/wasm32v1-none/release/upto_settlement_kernel.wasm`. The checked-in
 `Cargo.lock` and toolchain pin keep builds reproducible with the same CLI version: the CLI writes
 its version into the WASM, so another version gives a different hash. This build is not the deployed
