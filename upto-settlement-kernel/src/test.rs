@@ -60,7 +60,7 @@ fn settles_actual_amount_when_allowance_already_exists() {
 
     assert_eq!(token.balance(&payer), 160_000);
     assert_eq!(token.balance(&pay_to), 40_000);
-    assert_eq!(token.allowance(&payer, &kernel_address), 60_000);
+    assert_eq!(token.allowance(&payer, &kernel_address), 0);
 }
 
 #[test]
@@ -310,7 +310,7 @@ fn atomically_approves_and_settles_when_no_allowance_exists() {
 
     assert_eq!(token.balance(&payer), 160_000);
     assert_eq!(token.balance(&pay_to), 40_000);
-    assert_eq!(token.allowance(&payer, &kernel_address), 60_000);
+    assert_eq!(token.allowance(&payer, &kernel_address), 0);
 }
 
 #[test]
@@ -353,15 +353,30 @@ fn settlement_binds_buyer_maximum_and_facilitator_actual_amount() {
                         Symbol::new(&env, "settle"),
                         (terms.clone(),).into_val(&env),
                     )),
-                    sub_invocations: std::vec![AuthorizedInvocation {
-                        function: AuthorizedFunction::Contract((
-                            asset,
-                            symbol_short!("approve"),
-                            (payer, kernel_address.clone(), 100_000_i128, 1_000_u32,)
-                                .into_val(&env),
-                        )),
-                        sub_invocations: std::vec![],
-                    }],
+                    sub_invocations: std::vec![
+                        AuthorizedInvocation {
+                            function: AuthorizedFunction::Contract((
+                                asset.clone(),
+                                symbol_short!("approve"),
+                                (
+                                    payer.clone(),
+                                    kernel_address.clone(),
+                                    100_000_i128,
+                                    1_000_u32
+                                )
+                                    .into_val(&env),
+                            )),
+                            sub_invocations: std::vec![],
+                        },
+                        AuthorizedInvocation {
+                            function: AuthorizedFunction::Contract((
+                                asset,
+                                symbol_short!("approve"),
+                                (payer, kernel_address.clone(), 0_i128, 1_000_u32).into_val(&env),
+                            )),
+                            sub_invocations: std::vec![],
+                        },
+                    ],
                 },
             ),
             (
@@ -484,19 +499,20 @@ impl Fixture {
         UptoSettlementKernelClient::new(&self.env, &self.kernel)
     }
 
-    fn approval(&self, terms: &SettlementTerms) -> MockAuthInvoke<'_> {
-        MockAuthInvoke {
+    /// The nested calls the payer signs: approve the maximum, then clear it.
+    fn approvals(&self, terms: &SettlementTerms) -> [MockAuthInvoke<'_>; 2] {
+        [terms.max_amount, 0].map(|amount| MockAuthInvoke {
             contract: &self.asset,
             fn_name: "approve",
             args: (
                 self.payer.clone(),
                 self.kernel.clone(),
-                terms.max_amount,
+                amount,
                 terms.deadline_ledger,
             )
                 .into_val(&self.env),
             sub_invokes: &[],
-        }
+        })
     }
 
     /// No value moved, and the Kernel holds nothing of its own.
@@ -511,7 +527,7 @@ impl Fixture {
 fn settle_rejects_a_missing_facilitator_authorization() {
     let f = fixture();
     let terms = f.terms();
-    let approval = f.approval(&terms);
+    let approvals = f.approvals(&terms);
 
     f.env.mock_auths(&[MockAuth {
         address: &f.payer,
@@ -519,7 +535,7 @@ fn settle_rejects_a_missing_facilitator_authorization() {
             contract: &f.kernel,
             fn_name: "settle",
             args: (terms.clone(),).into_val(&f.env),
-            sub_invokes: core::slice::from_ref(&approval),
+            sub_invokes: &approvals,
         },
     }]);
 
@@ -531,7 +547,7 @@ fn settle_rejects_a_missing_facilitator_authorization() {
 fn settle_rejects_a_facilitator_authorization_for_a_different_amount() {
     let f = fixture();
     let terms = f.terms();
-    let approval = f.approval(&terms);
+    let approvals = f.approvals(&terms);
 
     f.env.mock_auths(&[
         MockAuth {
@@ -540,7 +556,7 @@ fn settle_rejects_a_facilitator_authorization_for_a_different_amount() {
                 contract: &f.kernel,
                 fn_name: "settle",
                 args: (terms.clone(),).into_val(&f.env),
-                sub_invokes: core::slice::from_ref(&approval),
+                sub_invokes: &approvals,
             },
         },
         MockAuth {
@@ -567,7 +583,7 @@ fn settle_rejects_a_redirected_payee() {
         pay_to: thief.clone(),
         ..f.terms()
     };
-    let approval = f.approval(&signed);
+    let approvals = f.approvals(&signed);
 
     f.env.mock_auths(&[
         MockAuth {
@@ -576,7 +592,7 @@ fn settle_rejects_a_redirected_payee() {
                 contract: &f.kernel,
                 fn_name: "settle",
                 args: (signed,).into_val(&f.env),
-                sub_invokes: core::slice::from_ref(&approval),
+                sub_invokes: &approvals,
             },
         },
         MockAuth {
@@ -603,7 +619,7 @@ fn settle_rejects_a_maximum_raised_above_the_signed_terms() {
         ..f.terms()
     };
     let raised = f.terms();
-    let approval = f.approval(&signed);
+    let approvals = f.approvals(&signed);
 
     f.env.mock_auths(&[
         MockAuth {
@@ -612,7 +628,7 @@ fn settle_rejects_a_maximum_raised_above_the_signed_terms() {
                 contract: &f.kernel,
                 fn_name: "settle",
                 args: (signed,).into_val(&f.env),
-                sub_invokes: core::slice::from_ref(&approval),
+                sub_invokes: &approvals,
             },
         },
         MockAuth {
@@ -634,7 +650,7 @@ fn settle_rejects_a_maximum_raised_above_the_signed_terms() {
 fn settlement_rejects_authorizations_for_the_old_method_name() {
     let f = fixture();
     let terms = f.terms();
-    let approval = f.approval(&terms);
+    let approvals = f.approvals(&terms);
 
     f.env.mock_auths(&[
         MockAuth {
@@ -643,7 +659,7 @@ fn settlement_rejects_authorizations_for_the_old_method_name() {
                 contract: &f.kernel,
                 fn_name: "settle_with_approval",
                 args: (terms.clone(),).into_val(&f.env),
-                sub_invokes: core::slice::from_ref(&approval),
+                sub_invokes: &approvals,
             },
         },
         MockAuth {
@@ -706,6 +722,40 @@ fn settlement_rejects_a_buyer_authorization_without_the_nested_approval() {
     assert_eq!(f.token().allowance(&f.payer, &f.kernel), 0);
 }
 
+/// The payer signs what the deployed contracts ask for, without the call that
+/// clears the allowance.
+#[test]
+fn settlement_rejects_a_buyer_authorization_that_does_not_clear_the_allowance() {
+    let f = fixture();
+    let terms = f.terms();
+    let approvals = f.approvals(&terms);
+
+    f.env.mock_auths(&[
+        MockAuth {
+            address: &f.payer,
+            invoke: &MockAuthInvoke {
+                contract: &f.kernel,
+                fn_name: "settle",
+                args: (terms.clone(),).into_val(&f.env),
+                sub_invokes: &approvals[..1],
+            },
+        },
+        MockAuth {
+            address: &f.facilitator,
+            invoke: &MockAuthInvoke {
+                contract: &f.kernel,
+                fn_name: "settle",
+                args: (terms.clone(), 40_000_i128).into_val(&f.env),
+                sub_invokes: &[],
+            },
+        },
+    ]);
+
+    assert!(f.client().try_settle(&terms, &40_000).is_err());
+    f.assert_no_settlement();
+    assert_eq!(f.token().allowance(&f.payer, &f.kernel), 0);
+}
+
 #[test]
 fn existing_allowance_does_not_bypass_the_nested_approval_authorization() {
     let f = fixture();
@@ -750,13 +800,22 @@ fn settlement_accepts_exactly_the_expected_authorization_tree() {
                 contract: &f.kernel,
                 fn_name: "settle",
                 args: (terms.clone(),).into_val(&f.env),
-                sub_invokes: &[MockAuthInvoke {
-                    contract: &f.asset,
-                    fn_name: "approve",
-                    args: (f.payer.clone(), f.kernel.clone(), 100_000_i128, 1_000_u32)
-                        .into_val(&f.env),
-                    sub_invokes: &[],
-                }],
+                sub_invokes: &[
+                    MockAuthInvoke {
+                        contract: &f.asset,
+                        fn_name: "approve",
+                        args: (f.payer.clone(), f.kernel.clone(), 100_000_i128, 1_000_u32)
+                            .into_val(&f.env),
+                        sub_invokes: &[],
+                    },
+                    MockAuthInvoke {
+                        contract: &f.asset,
+                        fn_name: "approve",
+                        args: (f.payer.clone(), f.kernel.clone(), 0_i128, 1_000_u32)
+                            .into_val(&f.env),
+                        sub_invokes: &[],
+                    },
+                ],
             },
         },
         MockAuth {
@@ -781,7 +840,7 @@ fn settlement_accepts_exactly_the_expected_authorization_tree() {
 fn a_settled_authorization_cannot_be_replayed() {
     let f = fixture();
     let terms = f.terms();
-    let approval = f.approval(&terms);
+    let approvals = f.approvals(&terms);
 
     f.env.mock_auths(&[
         MockAuth {
@@ -790,7 +849,7 @@ fn a_settled_authorization_cannot_be_replayed() {
                 contract: &f.kernel,
                 fn_name: "settle",
                 args: (terms.clone(),).into_val(&f.env),
-                sub_invokes: core::slice::from_ref(&approval),
+                sub_invokes: &approvals,
             },
         },
         MockAuth {
@@ -815,19 +874,15 @@ fn a_settled_authorization_cannot_be_replayed() {
 }
 
 /* Characterization test, not an endorsement. SEP-41 `approve` sets rather than
- * adds, so the approval path destroys whatever allowance the buyer already
- * granted the Kernel and shortens its expiry to the settlement deadline. This
- * pins the behaviour so a change to it is a deliberate one. */
+ * adds, so settling also clears whatever allowance the buyer already granted
+ * the Kernel. This pins the behaviour so a change to it is a deliberate one. */
 #[test]
-fn settlement_overwrites_a_larger_pre_existing_allowance() {
+fn settlement_clears_a_larger_pre_existing_allowance() {
     let f = fixture();
     f.token().approve(&f.payer, &f.kernel, &500_000, &5_000);
 
     f.client().settle(&f.terms(), &40_000);
 
-    assert_eq!(f.token().allowance(&f.payer, &f.kernel), 60_000);
-
-    f.env.ledger().set_sequence_number(1_001);
     assert_eq!(f.token().allowance(&f.payer, &f.kernel), 0);
 }
 
@@ -862,7 +917,7 @@ fn settles_with_the_longest_deadline_the_token_accepts() {
     f.client().settle(&terms, &40_000);
 
     assert_eq!(f.token().balance(&f.pay_to), 40_000);
-    assert_eq!(f.token().allowance(&f.payer, &f.kernel), 60_000);
+    assert_eq!(f.token().allowance(&f.payer, &f.kernel), 0);
 }
 
 #[test]
@@ -953,7 +1008,7 @@ fn settle_rejects_a_payment_id_the_payer_did_not_sign() {
         payment_id: BytesN::from_array(&f.env, &[0xB2; 32]),
         ..f.terms()
     };
-    let approval = f.approval(&signed);
+    let approvals = f.approvals(&signed);
 
     f.env.mock_auths(&[
         MockAuth {
@@ -962,7 +1017,7 @@ fn settle_rejects_a_payment_id_the_payer_did_not_sign() {
                 contract: &f.kernel,
                 fn_name: "settle",
                 args: (signed,).into_val(&f.env),
-                sub_invokes: core::slice::from_ref(&approval),
+                sub_invokes: &approvals,
             },
         },
         MockAuth {
@@ -1084,7 +1139,7 @@ fn plain_token_fixture() -> Fixture {
 fn settles_a_token_that_is_not_a_stellar_asset_contract() {
     let f = plain_token_fixture();
     let terms = f.terms();
-    let approval = f.approval(&terms);
+    let approvals = f.approvals(&terms);
 
     f.env.mock_auths(&[
         MockAuth {
@@ -1093,7 +1148,7 @@ fn settles_a_token_that_is_not_a_stellar_asset_contract() {
                 contract: &f.kernel,
                 fn_name: "settle",
                 args: (terms.clone(),).into_val(&f.env),
-                sub_invokes: core::slice::from_ref(&approval),
+                sub_invokes: &approvals,
             },
         },
         MockAuth {
@@ -1112,7 +1167,7 @@ fn settles_a_token_that_is_not_a_stellar_asset_contract() {
     assert_eq!(f.token().balance(&f.payer), 160_000);
     assert_eq!(f.token().balance(&f.pay_to), 40_000);
     assert_eq!(f.token().balance(&f.kernel), 0);
-    assert_eq!(f.token().allowance(&f.payer, &f.kernel), 60_000);
+    assert_eq!(f.token().allowance(&f.payer, &f.kernel), 0);
 }
 
 #[test]

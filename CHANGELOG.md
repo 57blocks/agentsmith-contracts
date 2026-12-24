@@ -13,6 +13,10 @@ other.
   payment. The kernel does not store it or check that it is used once.
 - A successful `settle` emits a `Settled` event with the payer, facilitator, `payment_id`, asset,
   recipient, actual amount and maximum.
+- `settle` clears the kernel's allowance after the transfer, with a second nested
+  `approve(payer, kernel, 0, deadline_ledger)`. **The payer's authorization changes:** it must include
+  both `approve` calls, or the settlement fails. The deployed contracts leave the unused part of
+  `max_amount` approved until `deadline_ledger`.
 - `settle` refuses a `deadline_ledger` past the longest allowance expiry the network accepts
   (`DeadlineTooFar`, 7) instead of failing inside the token's `approve`.
 - `settle` refuses the kernel's own address as `pay_to` (`InvalidPayee`, 8), which would lock the

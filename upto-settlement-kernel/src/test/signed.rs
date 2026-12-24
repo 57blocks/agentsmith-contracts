@@ -67,25 +67,27 @@ impl SignedFixture {
         let env = &self.env;
         let facilitator_nonce = self.facilitator_nonce.get();
         self.facilitator_nonce.set(facilitator_nonce + 1);
-        let approve = invocation(
-            env,
-            &self.asset,
-            "approve",
-            (
-                self.payer.clone(),
-                self.kernel.clone(),
-                terms.max_amount,
-                terms.deadline_ledger,
+        let approvals = [terms.max_amount, 0].map(|amount| {
+            invocation(
+                env,
+                &self.asset,
+                "approve",
+                (
+                    self.payer.clone(),
+                    self.kernel.clone(),
+                    amount,
+                    terms.deadline_ledger,
+                )
+                    .into_val(env),
+                std::vec![],
             )
-                .into_val(env),
-            std::vec![],
-        );
+        });
         let payer = invocation(
             env,
             &self.kernel,
             "settle",
             (terms.clone(),).into_val(env),
-            std::vec![approve],
+            approvals.into(),
         );
         let facilitator = invocation(
             env,
