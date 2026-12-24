@@ -3,29 +3,30 @@
   "networkPassphrase": "Test SDF Network ; September 2015",
   "current": {
     "status": "active",
-    "abi": "two-boundary-v2",
-    "abiSummary": "SettlementTerms { payer, asset, pay_to, facilitator, max_amount, valid_after_ledger, deadline_ledger }; settle(terms, actual_amount) with inline approve + transfer_from; errors 1..6",
-    "contractId": "CBB7WCIQOBOJ4G7JUPVOA3RI553HBSYQ3GLBJ25X7W7S7MRJIGVCXRE3",
-    "wasmHash": "ba832b45c0ac604f3aabca40203099556235da24c45e76fdb3bb56dc239de916",
-    "sourceCommit": "dccd19cd5e96b8710127101b7fadc5eb134e33d3",
-    "installTransaction": "7711c15363f8a48487de878cc1b92299bde0d2743aa5b61dea74090ce15515df",
-    "deployTransaction": "7582f44e6bb811d4e07121774724b8147728936db802ebdf46291a0b7ed40549",
-    "deployedAt": "2026-10-20T03:28:32Z",
-    "deployer": "GDLBXVYCYOSC4NOB6ZEL6DPX4NJMIXG2ELPJJK3LFIHLPMUGIAMJYSMJ",
-    "protocolVersion": 29,
-    "installLedger": 5288662,
-    "deployLedger": 5288665,
-    "installFeeChargedStroops": "20833736",
-    "deployFeeChargedStroops": "87506",
+    "abi": "two-boundary-v3",
+    "abiSummary": "SettlementTerms { payer, asset, pay_to, facilitator, max_amount, valid_after_ledger, deadline_ledger, payment_id }; settle(terms, actual_amount) with inline approve + transfer_from + approve(0); Settled event; errors 1..8",
+    "contractId": "CBXO4ZUEM7LIQVGMEEQULBVKDS2ATLH3RNCDOLKD3GY7GTTI3KUHXUCZ",
+    "wasmHash": "f2f5f6d5d8c24a6cb959b36bc6f48ace2818584e46de0812e2cde395f3b2dfb3",
+    "sourceCommit": "c0f47b417af7e612a8f48e0a63f5b8ad32b7894b",
+    "installTransaction": "4e863dff25da58acc916d2f71418d9b89d4f7f0c1d14719816beb6c432ebd2dd",
+    "deployTransaction": "62643467350eca3b4bd18d80b8276a72846c8a159131b287e5a788bd35557c35",
+    "deployedAt": "2026-12-24T07:23:44Z",
+    "deployer": "GBQC7EOXGB67SILVODWFHOPX5SQGBFTBVKQCFNYGJVO6C725SPRRUTAL",
+    "protocolVersion": 30,
+    "installLedger": 6414671,
+    "deployLedger": 6414673,
+    "installFeeChargedStroops": "2984394",
+    "deployFeeChargedStroops": "14828",
     "build": {
       "rust": "1.94.1",
-      "sorobanSdk": "25.3.0",
+      "sorobanSdk": "30.1.0",
+      "stellarCli": "30.1.0",
       "target": "wasm32v1-none",
       "profile": "release",
-      "wasmBytes": 3586
+      "wasmBytes": 4661
     },
     "verification": {
-      "kernelTestsPassed": 21,
+      "kernelTestsPassed": 38,
       "accountTestsPassed": 1,
       "formatCheck": "passed",
       "clippy": "passed",
@@ -33,23 +34,74 @@
       "onChainFunctions": [
         "settle"
       ],
-      "paidSettlementE2E": "passed: buyer authorization built by the agentsmith-x402-sdk UptoStellarClient, facilitator settled a smaller actual amount"
+      "paidSettlementE2E": "not run: agentsmith-x402-sdk does not support this ABI yet"
     },
     "smokeTests": [
       {
         "transport": "direct",
-        "transaction": "38b617d6afae93161480ccddae60adbd91ba36739fab701ab0b869b0dd78093d",
-        "ledger": 5288725,
+        "transaction": "2cd47369663ea58f327a39ee826eb3491e296ba1b186c5a11bbdf52d9e448fde",
+        "ledger": 6414688,
         "method": "settle",
         "maxAmountAtomic": "10000",
-        "amountAtomic": "4000"
+        "amountAtomic": "4000",
+        "feeCharged": 19281
       }
     ],
     "smokeTestNotes": [
-      "Payer USDC 0.9920000 -> 0.9916000 and payee 0.0050000 -> 0.0054000, matching a 4000 atomic settlement under a 10000 maximum. The facilitator was the transaction source and payee."
+      "Paid in native XLM between new friendbot accounts, with a script that signs the payer's authorization directly. The payer lost 4000 stroops, the payee gained 4000 and the kernel's allowance was 0 afterwards.",
+      "In simulation, a payer authorization without the approve call that clears the allowance was refused with Error(Auth, InvalidAction)."
     ]
   },
   "history": [
+    {
+      "status": "superseded",
+      "note": "Replaced as the current deployment on 2026-12-24 by two-boundary-v3; the old contract was not upgraded or disabled. Released versions of agentsmith-x402-sdk still use it.",
+      "abi": "two-boundary-v2",
+      "abiSummary": "SettlementTerms { payer, asset, pay_to, facilitator, max_amount, valid_after_ledger, deadline_ledger }; settle(terms, actual_amount) with inline approve + transfer_from; errors 1..6",
+      "contractId": "CBB7WCIQOBOJ4G7JUPVOA3RI553HBSYQ3GLBJ25X7W7S7MRJIGVCXRE3",
+      "wasmHash": "ba832b45c0ac604f3aabca40203099556235da24c45e76fdb3bb56dc239de916",
+      "sourceCommit": "dccd19cd5e96b8710127101b7fadc5eb134e33d3",
+      "installTransaction": "7711c15363f8a48487de878cc1b92299bde0d2743aa5b61dea74090ce15515df",
+      "deployTransaction": "7582f44e6bb811d4e07121774724b8147728936db802ebdf46291a0b7ed40549",
+      "deployedAt": "2026-10-20T03:28:32Z",
+      "deployer": "GDLBXVYCYOSC4NOB6ZEL6DPX4NJMIXG2ELPJJK3LFIHLPMUGIAMJYSMJ",
+      "protocolVersion": 29,
+      "installLedger": 5288662,
+      "deployLedger": 5288665,
+      "installFeeChargedStroops": "20833736",
+      "deployFeeChargedStroops": "87506",
+      "build": {
+        "rust": "1.94.1",
+        "sorobanSdk": "25.3.0",
+        "target": "wasm32v1-none",
+        "profile": "release",
+        "wasmBytes": 3586
+      },
+      "verification": {
+        "kernelTestsPassed": 21,
+        "accountTestsPassed": 1,
+        "formatCheck": "passed",
+        "clippy": "passed",
+        "onChainWasmHashMatches": true,
+        "onChainFunctions": [
+          "settle"
+        ],
+        "paidSettlementE2E": "passed: buyer authorization built by the agentsmith-x402-sdk UptoStellarClient, facilitator settled a smaller actual amount"
+      },
+      "smokeTests": [
+        {
+          "transport": "direct",
+          "transaction": "38b617d6afae93161480ccddae60adbd91ba36739fab701ab0b869b0dd78093d",
+          "ledger": 5288725,
+          "method": "settle",
+          "maxAmountAtomic": "10000",
+          "amountAtomic": "4000"
+        }
+      ],
+      "smokeTestNotes": [
+        "Payer USDC 0.9920000 -> 0.9916000 and payee 0.0050000 -> 0.0054000, matching a 4000 atomic settlement under a 10000 maximum. The facilitator was the transaction source and payee."
+      ]
+    },
     {
       "status": "superseded",
       "note": "Replaced as the current integration deployment on 2026-10-20 by the single-entry-point settle ABI; the old contract was not upgraded or disabled.",
