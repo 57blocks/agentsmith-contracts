@@ -37,17 +37,18 @@ Deployment details, verification evidence and deprecated contract IDs are in
 ## Interface
 
 This section describes the current source. The deployed contracts listed above are older: their
-`SettlementTerms` has no `payment_id`, they emit no `Settled` event, and they do not have error
-codes 7 and 8. See the [changelog](CHANGELOG.md).
+`SettlementTerms` has no `payment_id`, they emit no `Settled` event, they do not have error codes 7
+and 8, and they do not clear the allowance after a settlement. See the [changelog](CHANGELOG.md).
 
 ### `settle(terms: SettlementTerms, actual_amount: i128)`
 
 Validates the terms, checks both authorizations, then:
 
 1. calls `approve(payer, kernel, max_amount, deadline_ledger)` on `asset`;
-2. calls `transfer_from(kernel, payer, pay_to, actual_amount)` on `asset`.
+2. calls `transfer_from(kernel, payer, pay_to, actual_amount)` on `asset`;
+3. calls `approve(payer, kernel, 0, deadline_ledger)` on `asset`, so no allowance is left.
 
-If anything fails, the whole invocation reverts, including the approval. Nothing is returned.
+If anything fails, the whole invocation reverts, including the approvals. Nothing is returned.
 The token emits its usual `approve` and `transfer` events, and the kernel emits one `Settled`
 event.
 
@@ -82,12 +83,13 @@ The transaction must carry two authorization entries:
 
 ```text
 payer:        settle(terms)                         ← signs the terms, not the actual amount
-              └─ asset.approve(payer, kernel, max_amount, deadline_ledger)
+              ├─ asset.approve(payer, kernel, max_amount, deadline_ledger)
+              └─ asset.approve(payer, kernel, 0, deadline_ledger)
 facilitator:  settle(terms, actual_amount)          ← signs the exact amount
 ```
 
-The payer's entry must include the nested `approve`. An allowance the payer granted earlier does
-not replace it.
+The payer's entry must include both nested `approve` calls. An allowance the payer granted earlier
+does not replace them.
 
 ### Errors
 
@@ -111,9 +113,8 @@ A missing or wrong authorization fails with the host's authorization error.
 - The kernel does not enforce that a `payment_id` is used once. A buyer's client must pick 32 random
   bytes for each payment and keep them when it signs that payment again. A facilitator must refuse a
   second settlement with the same `payer`, `pay_to` and `payment_id`.
-- `settle` overwrites any allowance the buyer already granted the kernel, because SEP-41 `approve`
-  sets rather than adds.
-- Remaining allowance is not cleared after settlement; it expires at `deadline_ledger`.
+- `settle` leaves the kernel no allowance. This also removes any allowance the buyer already granted
+  the kernel, because SEP-41 `approve` sets rather than adds.
 - Zero-value settlements are rejected. A facilitator that closes a zero charge without an on-chain
   transaction must enforce single use itself.
 - The kernel trusts `asset`: any contract the payer named is called as a SEP-41 token. A

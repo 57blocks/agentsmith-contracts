@@ -4,8 +4,9 @@
 //!
 //! Settles an "up to" payment: the payer authorizes a maximum amount once,
 //! and the facilitator later settles any actual amount within that maximum.
-//! Settlement is atomic: the kernel approves itself on the payer's behalf and
-//! pulls the actual amount to the payee in the same invocation.
+//! Settlement is atomic: the kernel approves itself on the payer's behalf,
+//! pulls the actual amount to the payee and clears the allowance in the same
+//! invocation.
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error,
@@ -114,7 +115,7 @@ impl UptoSettlementKernel {
     /// Authorization:
     /// - The payer signs `settle(terms)` only, so one signature covers any
     ///   amount up to `max_amount`. The payer's authorization tree must also
-    ///   include the nested `approve` call on the token made below.
+    ///   include both nested `approve` calls on the token made below.
     /// - The facilitator signs `settle(terms, actual_amount)`, binding the
     ///   exact amount being settled.
     ///
@@ -145,6 +146,9 @@ impl UptoSettlementKernel {
         );
         // Pull only the actual amount; the facilitator's signature binds it.
         token.transfer_from(&kernel, &terms.payer, &terms.pay_to, &actual_amount);
+        // Clear what the payment did not use. This runs even when nothing is
+        // left: the payer signs the call before the actual amount is known.
+        token.approve(&terms.payer, &kernel, &0, &terms.deadline_ledger);
 
         Settled {
             payer: terms.payer,

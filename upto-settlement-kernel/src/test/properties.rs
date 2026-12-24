@@ -28,6 +28,7 @@ fn deadline_offset() -> impl Strategy<Value = i64> {
 proptest! {
     /// Settles exactly when the amounts, the window and the balance allow it.
     /// Then exactly the actual amount moves; otherwise nothing changes.
+    /// Either way the kernel is left without an allowance.
     #[test]
     fn settles_the_actual_amount_or_changes_nothing(
         (max_amount, actual_amount) in maximum_and_actual(),
@@ -59,14 +60,10 @@ proptest! {
             && sequence <= terms.deadline_ledger
             && terms.deadline_ledger <= limit;
         prop_assert_eq!(settled, allowed);
-        let (moved, allowance) = if settled {
-            (actual_amount, max_amount - actual_amount)
-        } else {
-            (0, 0)
-        };
+        let moved = if settled { actual_amount } else { 0 };
         prop_assert_eq!(f.token().balance(&f.payer), BALANCE - moved);
         prop_assert_eq!(f.token().balance(&f.pay_to), moved);
         prop_assert_eq!(f.token().balance(&f.kernel), 0);
-        prop_assert_eq!(f.token().allowance(&f.payer, &f.kernel), allowance);
+        prop_assert_eq!(f.token().allowance(&f.payer, &f.kernel), 0);
     }
 }
