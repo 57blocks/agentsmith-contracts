@@ -24,21 +24,24 @@ ID.
 
 ## Deployments
 
-Both networks run the same WASM, built from this repository at source commit `dccd19c`.
+The networks run different versions. Testnet runs `two-boundary-v3`, built at source commit `c0f47b4`;
+pubnet runs `two-boundary-v2`, built at `dccd19c`. Clients written for one cannot call the other.
 
 | Network           | Contract ID                                                | WASM SHA-256                                                       |
 | ----------------- | ---------------------------------------------------------- | ------------------------------------------------------------------ |
 | `stellar:pubnet`  | `CCV4RALFBEE2QLKPK6H5ZX24CYMKIFN3723J5J4TMDEFWAFLELGYODNI` | `ba832b45c0ac604f3aabca40203099556235da24c45e76fdb3bb56dc239de916` |
-| `stellar:testnet` | `CBB7WCIQOBOJ4G7JUPVOA3RI553HBSYQ3GLBJ25X7W7S7MRJIGVCXRE3` | `ba832b45c0ac604f3aabca40203099556235da24c45e76fdb3bb56dc239de916` |
+| `stellar:testnet` | `CBXO4ZUEM7LIQVGMEEQULBVKDS2ATLH3RNCDOLKD3GY7GTTI3KUHXUCZ` | `f2f5f6d5d8c24a6cb959b36bc6f48ace2818584e46de0812e2cde395f3b2dfb3` |
 
 Deployment details, verification evidence and deprecated contract IDs are in
-[`deployments/`](deployments/). Use only the contract IDs above.
+[`deployments/`](deployments/). Use only the contract IDs above, with one exception:
+`agentsmith-x402-sdk` does not support `two-boundary-v3` yet and still uses the previous testnet
+contract, `CBB7WCIQOBOJ4G7JUPVOA3RI553HBSYQ3GLBJ25X7W7S7MRJIGVCXRE3`.
 
 ## Interface
 
-This section describes the current source. The deployed contracts listed above are older: their
-`SettlementTerms` has no `payment_id`, they emit no `Settled` event, they do not have error codes 7
-and 8, and they do not clear the allowance after a settlement. See the [changelog](CHANGELOG.md).
+This section describes the current source, which testnet runs. The pubnet contract is older: its
+`SettlementTerms` has no `payment_id`, it emits no `Settled` event, it does not have error codes 7
+and 8, and it does not clear the allowance after a settlement. See the [changelog](CHANGELOG.md).
 
 ### `settle(terms: SettlementTerms, actual_amount: i128)`
 
@@ -151,14 +154,30 @@ cargo llvm-cov --package upto-settlement-kernel
 
 The build writes `target/wasm32v1-none/release/upto_settlement_kernel.wasm`. The checked-in
 `Cargo.lock` and toolchain pin keep builds reproducible with the same CLI version: the CLI writes
-its version into the WASM, so another version gives a different hash. This build is not the deployed
-WASM; to compare with that, see [Verify a deployment](#verify-a-deployment).
+its version into the WASM, so another version gives a different hash. To compare a build with a
+deployed contract, see [Verify a deployment](#verify-a-deployment).
 
 ### Verify a deployment
 
-Build at the source commit of the deployment, fetch the deployed WASM and compare the hashes. The
-deployed WASM is a plain `cargo` build; `stellar contract build` with CLI 30 also optimizes it and
-adds the CLI version, so its hash does not match:
+Build at the source commit of the deployment, fetch the deployed WASM and compare the hashes. The two
+networks run different versions, which are built in different ways.
+
+Testnet, built with Stellar CLI 30.1.0. Both hashes should be
+`f2f5f6d5d8c24a6cb959b36bc6f48ace2818584e46de0812e2cde395f3b2dfb3`:
+
+```sh
+git checkout c0f47b4
+stellar contract build --package upto-settlement-kernel
+shasum -a 256 target/wasm32v1-none/release/upto_settlement_kernel.wasm
+
+stellar contract fetch --network testnet \
+  --id CBXO4ZUEM7LIQVGMEEQULBVKDS2ATLH3RNCDOLKD3GY7GTTI3KUHXUCZ --out-file deployed-testnet.wasm
+shasum -a 256 deployed-testnet.wasm
+```
+
+Pubnet, a plain `cargo` build: `stellar contract build` with CLI 30 also optimizes the WASM and adds
+the CLI version, so its hash does not match. Both hashes should be
+`ba832b45c0ac604f3aabca40203099556235da24c45e76fdb3bb56dc239de916`:
 
 ```sh
 git checkout dccd19c
@@ -167,22 +186,16 @@ CARGO_BUILD_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/
   --target=wasm32v1-none --release
 shasum -a 256 target/wasm32v1-none/release/upto_settlement_kernel.wasm
 
-# pubnet: the CLI has no default mainnet RPC, so pass one
+# the CLI has no default mainnet RPC, so pass one
 stellar contract fetch \
   --rpc-url "$MAINNET_RPC_URL" \
   --network-passphrase "Public Global Stellar Network ; September 2015" \
   --id CCV4RALFBEE2QLKPK6H5ZX24CYMKIFN3723J5J4TMDEFWAFLELGYODNI --out-file deployed.wasm
 shasum -a 256 deployed.wasm
-
-# testnet
-stellar contract fetch --network testnet \
-  --id CBB7WCIQOBOJ4G7JUPVOA3RI553HBSYQ3GLBJ25X7W7S7MRJIGVCXRE3 --out-file deployed-testnet.wasm
-shasum -a 256 deployed-testnet.wasm
 ```
 
 `MAINNET_RPC_URL` is any Stellar mainnet RPC endpoint; see the
-[RPC providers](https://developers.stellar.org/docs/data/apis/rpc/providers) list. Every command
-should print `ba832b45c0ac604f3aabca40203099556235da24c45e76fdb3bb56dc239de916`.
+[RPC providers](https://developers.stellar.org/docs/data/apis/rpc/providers) list.
 
 ### Record a deployment
 
